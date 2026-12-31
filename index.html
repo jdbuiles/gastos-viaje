@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gastos de viaje</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b3440">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gastos">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icono-180.png">
+<link rel="icon" href="icono-192.png">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<header>
+  <div class="ancho">
+    <div class="fila">
+      <div>
+        <h1 id="viaje"></h1>
+        <p id="fechas"></p>
+      </div>
+      <button class="enlace" id="abrir-ajustes" type="button">Ajustes</button>
+    </div>
+    <p class="rotulo">Total gastado</p>
+    <p id="total" class="total"></p>
+    <dl class="cifras">
+      <div><dt>Hoy</dt><dd id="hoy"></dd></div>
+      <div><dt>Gastos</dt><dd id="cantidad"></dd></div>
+      <div><dt>Promedio diario</dt><dd id="promedio"></dd></div>
+    </dl>
+  </div>
+</header>
+
+<main class="ancho">
+  <button id="estado" type="button" aria-live="polite"></button>
+  <section id="seccion-categorias" hidden>
+    <h2>En qué se va</h2>
+    <ul id="categorias"></ul>
+  </section>
+  <section>
+    <h2 id="titulo-lista">Gastos por día</h2>
+    <div id="lista"></div>
+  </section>
+</main>
+
+<div class="barra"><button id="agregar" class="principal" type="button">Agregar gasto</button></div>
+
+<dialog id="dlg-gasto" aria-labelledby="titulo-gasto">
+  <form id="form-gasto" novalidate>
+    <h2 id="titulo-gasto"></h2>
+    <label for="valor">Valor en pesos</label>
+    <div class="dinero"><span aria-hidden="true">$</span><input id="valor" inputmode="numeric" autocomplete="off" placeholder="0"></div>
+    <label for="descripcion">¿En qué se gastó?</label>
+    <input id="descripcion" autocomplete="off" maxlength="200" enterkeyhint="done" placeholder="Almuerzo en Agua Dulce">
+    <label for="fecha">Fecha</label>
+    <input id="fecha" type="date">
+    <fieldset><legend>Categoría</legend><div id="opciones" class="opciones"></div></fieldset>
+    <p class="error" id="error-gasto" role="alert"></p>
+    <div class="acciones">
+      <button type="submit" class="principal">Guardar gasto</button>
+      <button type="button" class="secundario" data-cerrar>Cancelar</button>
+      <button type="button" class="borrar" id="borrar">Borrar gasto</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-ajustes" aria-labelledby="titulo-ajustes">
+  <form id="form-ajustes" novalidate>
+    <h2 id="titulo-ajustes">Ajustes</h2>
+    <label for="persona">Tu nombre</label>
+    <input id="persona" autocomplete="given-name" maxlength="60">
+    <p class="ayuda">Aparece junto a cada gasto que registres en este celular.</p>
+    <label for="url">Dirección de conexión con Google Sheets</label>
+    <input id="url" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec">
+    <label for="clave">Clave</label>
+    <input id="clave" type="password" autocapitalize="off" autocomplete="off" spellcheck="false">
+    <p class="ayuda">Si te pasaron un código desde otro celular, pégalo completo en la dirección. La clave se llena sola.</p>
+    <p class="error" id="error-ajustes" role="alert"></p>
+    <div class="acciones">
+      <button type="submit" class="principal">Guardar ajustes</button>
+      <button type="button" class="secundario" id="copiar">Copiar código para otro celular</button>
+      <button type="button" class="secundario" data-cerrar>Cancelar</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="aviso" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>
