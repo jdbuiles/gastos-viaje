@@ -79,10 +79,27 @@
     <label for="clave">Clave</label>
     <input id="clave" type="password" autocapitalize="off" autocomplete="off" spellcheck="false">
     <p class="ayuda">Si te pasaron un código desde otro celular, pégalo completo en la dirección. La clave se llena sola.</p>
+    <p class="viaje-actual">Viaje actual: <strong id="viaje-actual"></strong></p>
+    <button type="button" class="secundario" id="abrir-cerrar">Cerrar viaje</button>
     <p class="error" id="error-ajustes" role="alert"></p>
     <div class="acciones">
       <button type="submit" class="principal">Guardar ajustes</button>
       <button type="button" class="secundario" id="copiar">Copiar código para otro celular</button>
+      <button type="button" class="secundario" data-cerrar>Cancelar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-cerrar" aria-labelledby="titulo-cerrar">
+  <form id="form-cerrar" novalidate>
+    <h2 id="titulo-cerrar">Cerrar viaje</h2>
+    <p id="resumen-cierre" class="resumen"></p>
+    <label for="nuevo-viaje">Nombre del nuevo viaje</label>
+    <input id="nuevo-viaje" autocomplete="off" maxlength="60" placeholder="San Andrés enero 2027">
+    <p class="ayuda">El nuevo viaje empieza en $0 en todos los celulares conectados. Los gastos del anterior quedan en la hoja con su propio total, pero ya no se ven en la app.</p>
+    <p class="error" id="error-cerrar" role="alert"></p>
+    <div class="acciones">
+      <button type="submit" class="principal" id="confirmar-cierre">Cerrar y empezar el nuevo</button>
       <button type="button" class="secundario" data-cerrar>Cancelar</button>
     </div>
   </form>

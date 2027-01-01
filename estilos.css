@@ -72,6 +72,9 @@ dialog .dinero input { font-size: 1.75rem; font-weight: 700; padding-left: 40px;
 .opciones input:checked + span { background: var(--mar); border-color: var(--barra); color: #fff; }
 .opciones input:focus-visible + span { outline: 3px solid var(--barra); outline-offset: 2px; }
 .ayuda { color: var(--gris); font-size: .85rem; margin-top: 6px; }
+.viaje-actual { margin: 24px 0 10px; padding-top: 18px; border-top: 1px solid var(--linea); }
+.resumen { margin-top: 10px; }
+.principal:disabled { opacity: .6; }
 .error { color: var(--rojo-texto); font-weight: 600; margin-top: 12px; }
 .error:empty { display: none; }
 .acciones { display: grid; gap: 10px; margin-top: 18px; }

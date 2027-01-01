@@ -1,6 +1,5 @@
 'use strict';
 
-const VIAJE = { nombre: 'Providencia enero 2027' };
 const CATEGORIAS = ['Comida', 'Transporte', 'Hospedaje', 'Buceo', 'Tiquetes', 'Otros'];
 const PAGOS = ['Efectivo', 'Tarjeta DA', 'Otros'];
 
@@ -10,11 +9,12 @@ const escribir = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 
 let ajustes = leer('ajustes', { persona: '', url: '', clave: '' });
 let enHoja = leer('enHoja', []);   // lo último que devolvió Google Sheets
+let viaje = leer('viaje', 'Providencia enero 2027');   // el viaje activo lo decide la hoja
 let cola = leer('cola', []);       // cambios que aún no llegan a la hoja
 let editando = null;
 let sincronizando = false;
 let problema = '';
-let hojaLista = false;             // la hoja ya sabe guardar el método de pago
+let versionHoja = 0;               // 2: guarda el método de pago · 3: permite cerrar viajes
 
 /* ---------- Formatos ---------- */
 const pesos = n => '$' + Math.round(n).toLocaleString('es-CO').replace(/^(\d)(\d{3})$/, '$1.$2');
@@ -30,7 +30,10 @@ const nuevoId = () => crypto.randomUUID ? crypto.randomUUID() : Date.now().toStr
 /** Lo que se ve = lo que hay en la hoja + los cambios pendientes encima. */
 function gastos() {
   const mapa = new Map(enHoja.map(g => [g.id, g]));
-  for (const c of cola) c.tipo === 'borrar' ? mapa.delete(c.id) : mapa.set(c.gasto.id, c.gasto);
+  for (const c of cola) {
+    if (c.tipo === 'borrar') mapa.delete(c.id);
+    else if (c.gasto.viaje === viaje) mapa.set(c.gasto.id, c.gasto);   // lo pendiente de otro viaje no suma aquí
+  }
   return [...mapa.values()];
 }
 function registrar(cambio) {
@@ -40,35 +43,47 @@ function registrar(cambio) {
   sincronizar();
 }
 
+/** Habla con la hoja. Lanza un error si no hay conexión. */
+async function pedir(cambios) {
+  const corte = new AbortController();
+  const reloj = setTimeout(() => corte.abort(), 40000);
+  try {
+    // Sin encabezados propios: así Google Apps Script acepta el pedido desde otra página.
+    const r = await fetch(ajustes.url, { method: 'POST', body: JSON.stringify({ app: 3, clave: ajustes.clave, viaje, cambios }), signal: corte.signal });
+    return await r.json();
+  } finally { clearTimeout(reloj); }
+}
+function recibir(datos) {
+  versionHoja = datos.version || 0;
+  if (datos.viaje && datos.viaje !== viaje) {
+    viaje = datos.viaje; escribir('viaje', viaje);
+    avisar('Ahora estás en el viaje ' + viaje);
+  }
+  enHoja = datos.gastos; escribir('enHoja', enHoja);
+}
+
 async function sincronizar() {
   if (sincronizando || !ajustes.url) return;
   if (!navigator.onLine) { pintar(); return; }
   sincronizando = true; problema = ''; pintar();
   // Primero se consulta sin enviar nada: una hoja con el código anterior perdería el método de pago.
-  const cambios = hojaLista ? cola : [];
+  const cambios = versionHoja >= 2 ? cola : [];
   const enviados = cambios.length;
-  const { url, clave } = ajustes;
-  const corte = new AbortController();
-  const reloj = setTimeout(() => corte.abort(), 40000);
   let bien = false;
   try {
-    // Sin encabezados propios: así Google Apps Script acepta el pedido desde otra página.
-    const r = await fetch(url, { method: 'POST', body: JSON.stringify({ clave, viaje: VIAJE.nombre, cambios }), signal: corte.signal });
-    const datos = await r.json();
+    const datos = await pedir(cambios);
     if (!datos.ok) {
       problema = datos.error === 'clave' ? 'La clave no es correcta. Revísala en Ajustes.' : 'La hoja respondió: ' + datos.error;
     } else {
-      enHoja = datos.gastos; escribir('enHoja', enHoja);
+      recibir(datos);
       cola = cola.slice(enviados); escribir('cola', cola);
       if (datos.rechazados?.length) avisar('La hoja no aceptó ' + datos.rechazados.length + ' gasto(s). Regístralos de nuevo.');
-      hojaLista = datos.version >= 2;
-      if (hojaLista) bien = true;
+      if (versionHoja >= 2) bien = true;
       else problema = 'Falta actualizar el código en Apps Script. Tus gastos quedan guardados en este celular hasta entonces.';
     }
   } catch {
     problema = 'No se pudo conectar con la hoja. Toca para reintentar.';
   } finally {
-    clearTimeout(reloj);
     sincronizando = false;
     pintar();
   }
@@ -91,6 +106,7 @@ function agrupar(lista, campo) {
 
 function pintar() {
   const lista = gastos(), total = sumar(lista), dias = agrupar(lista, 'fecha');
+  $('fechas').textContent = viaje;
   $('total').textContent = pesos(total);
   $('hoy').textContent = pesos(sumar(dias.get(hoy()) || []));
   $('cantidad').textContent = lista.length;
@@ -177,7 +193,7 @@ $('form-gasto').onsubmit = e => {
   if (falla) { $('error-gasto').textContent = falla[1]; $(falla[0]).focus(); return; }
   const categoria = document.querySelector('[name=categoria]:checked')?.value || editando?.categoria || 'Otros';
   registrar({ tipo: 'guardar', gasto: {
-    id: editando?.id || nuevoId(), viaje: VIAJE.nombre, fecha, valor, descripcion, categoria, pago,
+    id: editando?.id || nuevoId(), viaje: editando?.viaje || viaje, fecha, valor, descripcion, categoria, pago,
     persona: editando ? editando.persona : ajustes.persona
   } });
   $('dlg-gasto').close();
@@ -193,6 +209,7 @@ $('borrar').onclick = () => {
 /* ---------- Ajustes ---------- */
 function abrirAjustes() {
   for (const k of ['persona', 'url', 'clave']) $(k).value = ajustes[k];
+  $('viaje-actual').textContent = viaje;
   $('copiar').hidden = !(ajustes.url && ajustes.clave);
   $('error-ajustes').textContent = '';
   $('dlg-ajustes').showModal();
@@ -224,8 +241,47 @@ $('copiar').onclick = async () => {
   } catch { $('error-ajustes').textContent = 'Este celular no dejó copiar el código.'; }
 };
 
+/* ---------- Cerrar viaje ---------- */
+const espera = ms => new Promise(r => setTimeout(r, ms));
+$('abrir-cerrar').onclick = () => {
+  const lista = gastos();
+  $('dlg-ajustes').close();
+  $('resumen-cierre').textContent = `${viaje} cierra con ${pesos(sumar(lista))} en ${lista.length} ${lista.length === 1 ? 'gasto' : 'gastos'}.`;
+  $('nuevo-viaje').value = '';
+  $('error-cerrar').textContent = '';
+  $('dlg-cerrar').showModal();
+};
+$('form-cerrar').onsubmit = async e => {
+  e.preventDefault();
+  const nuevo = $('nuevo-viaje').value.trim(), boton = $('confirmar-cierre');
+  const falla = t => { $('error-cerrar').textContent = t; };
+  if (boton.disabled) return;
+  if (!nuevo) { falla('Escribe el nombre del nuevo viaje.'); $('nuevo-viaje').focus(); return; }
+  if (!ajustes.url) return falla('Primero conecta la app con Google Sheets en Ajustes.');
+  falla(''); boton.disabled = true; boton.textContent = 'Cerrando viaje…';
+  try {
+    // Antes de cerrar, todo lo pendiente debe haber llegado a la hoja.
+    await sincronizar();
+    while (sincronizando) await espera(200);
+    if (problema || !navigator.onLine || cola.length) return falla(problema || 'Necesitas internet para cerrar el viaje. Inténtalo cuando tengas señal.');
+    if (versionHoja < 3) return falla('Para cerrar viajes, primero actualiza el código en Apps Script.');
+    sincronizando = true;
+    const datos = await pedir([{ tipo: 'cerrar', viaje, nuevo }]);
+    if (!datos.ok) return falla('La hoja respondió: ' + datos.error);
+    recibir(datos);
+    if (datos.aviso) return falla(datos.aviso);
+    $('dlg-cerrar').close();
+  } catch {
+    falla('No se pudo conectar con la hoja. Inténtalo de nuevo.');
+  } finally {
+    sincronizando = false;
+    boton.disabled = false; boton.textContent = 'Cerrar y empezar el nuevo';
+    pintar();
+    if (cola.length) sincronizar();
+  }
+};
+
 /* ---------- Inicio ---------- */
-$('fechas').textContent = VIAJE.nombre;
 const opciones = (nombre, lista) => lista.map((c, i) => {
   const l = crear('label'), r = crear('input');
   r.type = 'radio'; r.name = nombre; r.id = nombre + '-' + i; r.value = c;
