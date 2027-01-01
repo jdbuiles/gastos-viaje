@@ -2,6 +2,7 @@
 
 const VIAJE = { nombre: 'Providencia enero 2027', titulo: 'Providencia', inicio: '2027-01-07', fin: '2027-01-18' };
 const CATEGORIAS = ['Comida', 'Transporte', 'Hospedaje', 'Buceo', 'Tiquetes', 'Otros'];
+const PAGOS = ['Efectivo', 'Tarjeta DA', 'Otros'];
 
 const $ = id => document.getElementById(id);
 const leer = (k, def) => { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch { return def; } };
@@ -13,6 +14,7 @@ let cola = leer('cola', []);       // cambios que aún no llegan a la hoja
 let editando = null;
 let sincronizando = false;
 let problema = '';
+let hojaLista = false;             // la hoja ya sabe guardar el método de pago
 
 /* ---------- Formatos ---------- */
 const pesos = n => '$' + Math.round(n).toLocaleString('es-CO').replace(/^(\d)(\d{3})$/, '$1.$2');
@@ -42,14 +44,16 @@ async function sincronizar() {
   if (sincronizando || !ajustes.url) return;
   if (!navigator.onLine) { pintar(); return; }
   sincronizando = true; problema = ''; pintar();
-  const enviados = cola.length;
+  // Primero se consulta sin enviar nada: una hoja con el código anterior perdería el método de pago.
+  const cambios = hojaLista ? cola : [];
+  const enviados = cambios.length;
   const { url, clave } = ajustes;
   const corte = new AbortController();
   const reloj = setTimeout(() => corte.abort(), 40000);
   let bien = false;
   try {
     // Sin encabezados propios: así Google Apps Script acepta el pedido desde otra página.
-    const r = await fetch(url, { method: 'POST', body: JSON.stringify({ clave, viaje: VIAJE.nombre, cambios: cola }), signal: corte.signal });
+    const r = await fetch(url, { method: 'POST', body: JSON.stringify({ clave, viaje: VIAJE.nombre, cambios }), signal: corte.signal });
     const datos = await r.json();
     if (!datos.ok) {
       problema = datos.error === 'clave' ? 'La clave no es correcta. Revísala en Ajustes.' : 'La hoja respondió: ' + datos.error;
@@ -57,7 +61,9 @@ async function sincronizar() {
       enHoja = datos.gastos; escribir('enHoja', enHoja);
       cola = cola.slice(enviados); escribir('cola', cola);
       if (datos.rechazados?.length) avisar('La hoja no aceptó ' + datos.rechazados.length + ' gasto(s). Regístralos de nuevo.');
-      bien = true;
+      hojaLista = datos.version >= 2;
+      if (hojaLista) bien = true;
+      else problema = 'Falta actualizar el código en Apps Script. Tus gastos quedan guardados en este celular hasta entonces.';
     }
   } catch {
     problema = 'No se pudo conectar con la hoja. Toca para reintentar.';
@@ -113,7 +119,7 @@ function pintar() {
     for (const g of [...gs].reverse()) {
       const li = crear('li'), b = crear('button', 'gasto'), izq = crear('span', '', g.descripcion);
       b.type = 'button';
-      izq.append(crear('small', '', [g.categoria, g.persona, pendientes.has(g.id) && 'Sin enviar'].filter(Boolean).join(' · ')));
+      izq.append(crear('small', '', [g.categoria, g.pago, g.persona, pendientes.has(g.id) && 'Sin enviar'].filter(Boolean).join(' · ')));
       b.append(izq, crear('span', 'monto', pesos(g.valor)));
       b.onclick = () => abrirGasto(g);
       li.append(b); ul.append(li);
@@ -153,6 +159,7 @@ function abrirGasto(g) {
   $('fecha').value = g ? g.fecha : hoy();
   const elegida = g ? g.categoria : 'Comida';
   document.querySelectorAll('[name=categoria]').forEach(r => { r.checked = r.value === elegida; });
+  document.querySelectorAll('[name=pago]').forEach(r => { r.checked = r.value === g?.pago; });
   $('borrar').hidden = !g;
   $('error-gasto').textContent = '';
   $('dlg-gasto').showModal();
@@ -162,13 +169,15 @@ $('valor').oninput = e => { const n = soloNumero(e.target.value); e.target.value
 $('form-gasto').onsubmit = e => {
   e.preventDefault();
   const valor = soloNumero($('valor').value), descripcion = $('descripcion').value.trim(), fecha = $('fecha').value;
+  const pago = document.querySelector('[name=pago]:checked')?.value;
   const falla = !valor ? ['valor', 'Escribe el valor del gasto.']
     : !descripcion ? ['descripcion', 'Escribe en qué se gastó.']
-    : !/^\d{4}-\d{2}-\d{2}$/.test(fecha) ? ['fecha', 'Elige la fecha del gasto.'] : null;
+    : !/^\d{4}-\d{2}-\d{2}$/.test(fecha) ? ['fecha', 'Elige la fecha del gasto.']
+    : !pago ? ['pago-0', 'Elige el método de pago.'] : null;
   if (falla) { $('error-gasto').textContent = falla[1]; $(falla[0]).focus(); return; }
   const categoria = document.querySelector('[name=categoria]:checked')?.value || editando?.categoria || 'Otros';
   registrar({ tipo: 'guardar', gasto: {
-    id: editando?.id || nuevoId(), viaje: VIAJE.nombre, fecha, valor, descripcion, categoria,
+    id: editando?.id || nuevoId(), viaje: VIAJE.nombre, fecha, valor, descripcion, categoria, pago,
     persona: editando ? editando.persona : ajustes.persona
   } });
   $('dlg-gasto').close();
@@ -218,12 +227,14 @@ $('copiar').onclick = async () => {
 /* ---------- Inicio ---------- */
 $('viaje').textContent = VIAJE.titulo;
 $('fechas').textContent = `${comoFecha(VIAJE.inicio).getDate()} al ${comoFecha(VIAJE.fin).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' })}`;
-$('opciones').append(...CATEGORIAS.map(c => {
+const opciones = (nombre, lista) => lista.map((c, i) => {
   const l = crear('label'), r = crear('input');
-  r.type = 'radio'; r.name = 'categoria'; r.value = c;
+  r.type = 'radio'; r.name = nombre; r.id = nombre + '-' + i; r.value = c;
   l.append(r, crear('span', '', c));
   return l;
-}));
+});
+$('opciones').append(...opciones('categoria', CATEGORIAS));
+$('opciones-pago').append(...opciones('pago', PAGOS));
 document.querySelectorAll('[data-cerrar]').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
 $('agregar').onclick = () => abrirGasto();
 $('abrir-ajustes').onclick = abrirAjustes;
