@@ -1,6 +1,6 @@
 'use strict';
 
-const VIAJE = { nombre: 'Providencia enero 2027', titulo: 'Providencia', inicio: '2027-01-07', fin: '2027-01-18' };
+const VIAJE = { nombre: 'Providencia enero 2027' };
 const CATEGORIAS = ['Comida', 'Transporte', 'Hospedaje', 'Buceo', 'Tiquetes', 'Otros'];
 const PAGOS = ['Efectivo', 'Tarjeta DA', 'Otros'];
 
@@ -225,8 +225,7 @@ $('copiar').onclick = async () => {
 };
 
 /* ---------- Inicio ---------- */
-$('viaje').textContent = VIAJE.titulo;
-$('fechas').textContent = `${comoFecha(VIAJE.inicio).getDate()} al ${comoFecha(VIAJE.fin).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' })}`;
+$('fechas').textContent = VIAJE.nombre;
 const opciones = (nombre, lista) => lista.map((c, i) => {
   const l = crear('label'), r = crear('input');
   r.type = 'radio'; r.name = nombre; r.id = nombre + '-' + i; r.value = c;
